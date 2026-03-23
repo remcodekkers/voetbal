@@ -235,6 +235,7 @@
     "preferences": "Ronan",
     "wastas": "Ronan",
     "drivers": "Ronan,Bojan,Maik,Pepijn,Quinten",
+    "didNotDrive": "Bojan",
     "status": "planned"
   },
   {
@@ -263,6 +264,7 @@
     "preferences": "",
     "wastas": "Tim",
     "drivers": "Berend,Quint,Skip,Tim,Bram",
+    "didNotDrive": "Skip",
     "status": "planned"
   },
   {
@@ -278,5 +280,78 @@
     "wastas": "Vik",
     "drivers": "",
     "status": "planned"
+  },
+  {
+    "date": "28-3-2026",
+    "period": "2026-2",
+    "location": "uit",
+    "opponent": "RKVVO",
+    "time": "13:00",
+    "departure": "11:25",
+    "departureLocation": "Were-Di",
+    "substitutes": "",
+    "cannotDrive": "Thomas,Tijl",
+    "preferences": "",
+    "wastas": "",
+    "drivers": "",
+    "status": "new"
+  },
+  {
+    "date": "11-4-2026",
+    "period": "2026-2",
+    "location": "thuis",
+    "opponent": "Boskant",
+    "time": "13:00",
+    "departure": "",
+    "substitutes": "",
+    "cannotDrive": "",
+    "preferences": "",
+    "wastas": "",
+    "drivers": "",
+    "status": "new"
+  },
+  {
+    "date": "18-4-2026",
+    "period": "2026-2",
+    "location": "uit",
+    "opponent": "SCG'18",
+    "time": "13:00",
+    "departure": "11:30",
+    "departureLocation": "Were-Di",
+    "substitutes": "",
+    "cannotDrive": "Tijl",
+    "preferences": "",
+    "wastas": "",
+    "drivers": "",
+    "status": "new"
+  },
+  {
+    "date": "9-5-2026",
+    "period": "2026-2",
+    "location": "uit",
+    "opponent": "Hilvaria",
+    "time": "11:00",
+    "departure": "9:40",
+    "departureLocation": "Were-Di",
+    "substitutes": "",
+    "cannotDrive": "Nout",
+    "preferences": "",
+    "wastas": "",
+    "drivers": "",
+    "status": "new"
+  },
+  {
+    "date": "16-5-2026",
+    "period": "2026-2",
+    "location": "thuis",
+    "opponent": "Oirschot Vooruit",
+    "time": "13:00",
+    "departure": "",
+    "substitutes": "",
+    "cannotDrive": "",
+    "preferences": "",
+    "wastas": "",
+    "drivers": "",
+    "status": "new"
   }
 ]

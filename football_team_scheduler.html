@@ -19,9 +19,8 @@
     <div id="root"></div>
 
     <script type="text/babel">
-        const { useState, useEffect } = React;
+        const { useState, useEffect, useMemo } = React;
 
-        // Lucide Icon Components
         const Calendar = ({ className, size }) => {
             return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>;
         };
@@ -42,6 +41,14 @@
             return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>;
         };
 
+        const ChevronDown = ({ className, size }) => {
+            return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>;
+        };
+
+        const ChevronRight = ({ className, size }) => {
+            return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>;
+        };
+
         const FootballScheduler = () => {
             const parents = ['Berend', 'Bojan', 'Bram', 'Coen', 'Corné', 'David', 'Maik', 'Max', 'Nout', 'Pepijn', 'Quint', 'Quinten', 'Ronan', 'Skip', 'Thomas', 'Tijl', 'Tim', 'Vik'];
 
@@ -49,12 +56,37 @@
             const [schedule, setSchedule] = useState({});
             const [stats, setStats] = useState({});
             const [showSubstitutes, setShowSubstitutes] = useState(false);
-            const [period2026MatchesState, setPeriod2026MatchesState] = useState([]);
+            const [allMatchesState, setAllMatchesState] = useState([]);
             const [constraintsState, setConstraintsState] = useState({ cannotDrive: {}, preferences: {} });
             const [loading, setLoading] = useState(true);
             const [error, setError] = useState(null);
+            const [activeTab, setActiveTab] = useState('schema');
+            const [expandedPeriod, setExpandedPeriod] = useState(null);
+            const [showDetails, setShowDetails] = useState({});
 
             const parseList = (str) => str ? str.split(',').map(s => s.trim()).filter(s => s) : [];
+
+            // Derive periods and grouped matches
+            const periods = useMemo(() => {
+                const p = [...new Set(matchesData.map(m => m.period))].sort().reverse();
+                return p;
+            }, [matchesData]);
+
+            const matchesByPeriod = useMemo(() => {
+                const grouped = {};
+                allMatchesState.forEach(m => {
+                    if (!grouped[m.period]) grouped[m.period] = [];
+                    grouped[m.period].push(m);
+                });
+                return grouped;
+            }, [allMatchesState]);
+
+            // Set default expanded period to last one
+            useEffect(() => {
+                if (periods.length > 0 && expandedPeriod === null) {
+                    setExpandedPeriod(periods[0]);
+                }
+            }, [periods]);
 
             // Load data from data.json on mount
             useEffect(() => {
@@ -102,42 +134,43 @@
             useEffect(() => {
                 if (matchesData.length === 0) return;
 
-                const period2026Matches = matchesData.filter(m => m.period === '2026-1');
                 const plannedMatches = matchesData.filter(m => m.status === 'planned');
                 const newMatches = matchesData.filter(m => m.status === 'new');
 
-                const allMatchesForPeriod = period2026Matches.map(m => ({
+                const allParsed = matchesData.map(m => ({
                     ...m,
                     substitutes: parseList(m.substitutes),
                     cannotDrive: parseList(m.cannotDrive),
-                    preferences: parseList(m.preferences)
+                    preferences: parseList(m.preferences),
+                    didNotDrive: parseList(m.didNotDrive)
                 }));
 
                 const constraints = { cannotDrive: {}, preferences: {} };
-                period2026Matches.forEach(match => {
+                matchesData.forEach(match => {
                     if (match.cannotDrive) constraints.cannotDrive[match.date] = parseList(match.cannotDrive);
                     if (match.preferences) constraints.preferences[match.date] = parseList(match.preferences);
                 });
 
-                setPeriod2026MatchesState(allMatchesForPeriod);
+                setAllMatchesState(allParsed);
                 setConstraintsState(constraints);
 
+                const allPeriods = [...new Set(matchesData.map(m => m.period))];
                 const newSchedule = {}, drivingCount = {}, wastasCount = {}, periodStats = {};
 
                 parents.forEach(p => {
                     drivingCount[p] = 0;
                     wastasCount[p] = 0;
-                    periodStats[p] = {
-                        '2025-1': { driving: 0, wastas: 0, substitute: 0, absent: 0 },
-                        '2025-2': { driving: 0, wastas: 0, substitute: 0, absent: 0 },
-                        '2026-1': { driving: 0, wastas: 0, substitute: 0, absent: 0 }
-                    };
+                    periodStats[p] = {};
+                    allPeriods.forEach(period => {
+                        periodStats[p][period] = { driving: 0, wastas: 0, substitute: 0, absent: 0, didNotDrive: 0 };
+                    });
                 });
 
-                // Process all planned matches (count stats and store schedule)
+                // Process all planned matches
                 let lastAwayDrivers = [];
                 plannedMatches.forEach(match => {
                     const matchDrivers = parseList(match.drivers);
+                    const matchDidNotDrive = parseList(match.didNotDrive);
                     if (match.wastas) {
                         wastasCount[match.wastas]++;
                         if (periodStats[match.wastas]?.[match.period]) {
@@ -145,9 +178,16 @@
                         }
                     }
                     matchDrivers.forEach(driver => {
-                        drivingCount[driver]++;
+                        if (!matchDidNotDrive.includes(driver)) {
+                            drivingCount[driver]++;
+                        }
                         if (periodStats[driver]?.[match.period]) {
                             periodStats[driver][match.period].driving++;
+                        }
+                    });
+                    matchDidNotDrive.forEach(parent => {
+                        if (periodStats[parent]?.[match.period]) {
+                            periodStats[parent][match.period].didNotDrive++;
                         }
                     });
                     parseList(match.substitutes).forEach(sub => {
@@ -156,21 +196,19 @@
                         }
                     });
 
-                    if (match.period === '2026-1') {
-                        newSchedule[match.date] = {
-                            drivers: matchDrivers,
-                            wastas: match.wastas,
-                            isHistorical: true
-                        };
-                        if (match.location === 'uit') {
-                            lastAwayDrivers = matchDrivers;
-                        }
+                    newSchedule[match.date] = {
+                        drivers: matchDrivers,
+                        wastas: match.wastas,
+                        isHistorical: true
+                    };
+                    if (match.location === 'uit') {
+                        lastAwayDrivers = matchDrivers;
                     }
                 });
 
                 // Process new matches (auto-schedule)
                 newMatches.forEach((match) => {
-                    const matchPeriod = match.period || '2026-1';
+                    const matchPeriod = match.period;
 
                     newSchedule[match.date] = { drivers: [], wastas: null, isHistorical: false };
 
@@ -239,6 +277,144 @@
                 setStats({ drivingCount, wastasCount, periodStats });
             }, [matchesData]);
 
+            const togglePeriod = (period) => {
+                setExpandedPeriod(expandedPeriod === period ? null : period);
+            };
+
+            const renderPeriodTable = (matches, period) => (
+                <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-sm">
+                        <thead>
+                            <tr className="bg-gray-100">
+                                <th className="border border-gray-300 p-2 text-left font-bold">Datum/Tijd<br/>Locatie</th>
+                                <th className="border border-gray-300 p-2 bg-red-100 font-bold">Vertrek</th>
+                                {parents.map(p => <th key={p} className="border border-gray-300 p-2 font-bold">{p}</th>)}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {matches.map((match, idx) => {
+                                const data = schedule[match.date] || { drivers: [], wastas: null };
+                                const isPlanned = match.status === 'planned';
+                                return (
+                                    <tr key={idx} className={isPlanned ? 'bg-blue-50' : (idx % 2 === 0 ? 'bg-white' : 'bg-gray-50')}>
+                                        <td className="border border-gray-300 p-2">
+                                            <div className="font-semibold">{match.date.split('-').slice(0,2).join('-')} {match.time}</div>
+                                            <div>{match.location === 'thuis' ? 'Thuis' : match.opponent}</div>
+                                        </td>
+                                        <td className="border border-gray-300 p-2 text-center bg-red-50 font-bold text-red-700">
+                                            {match.departure}
+                                            {match.departure && <div className="text-xs font-normal text-gray-500">({match.departureLocation || 'Were Di'})</div>}
+                                        </td>
+                                        {parents.map(parent => {
+                                            const isDriving = data.drivers.includes(parent);
+                                            const isWastas = data.wastas === parent;
+                                            const cannotDrive = constraintsState.cannotDrive[match.date]?.includes(parent);
+                                            const isSubstitute = match.substitutes.includes(parent);
+                                            const isDidNotDrive = match.didNotDrive?.includes(parent);
+
+                                            return (
+                                                <td key={parent} className="border border-gray-300 p-2 text-center">
+                                                    {isDriving && !isDidNotDrive && <span className="text-xl">🚗</span>}
+                                                    {isDriving && isDidNotDrive && <span className="text-xl">❌</span>}
+                                                    {isWastas && <span className="text-xl">🧺</span>}
+                                                    {(period === periods[0] || showSubstitutes) && cannotDrive && <span className="text-xl">🚫</span>}
+                                                    {showSubstitutes && isSubstitute && !isDriving && !isWastas && <span className="text-xl">🔄</span>}
+                                                </td>
+                                            );
+                                        })}
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                    <div className="p-3 bg-gray-50 text-sm text-gray-600">
+                        <p><strong>🚗</strong> = Rijden | <strong>🧺</strong> = Wastas{period !== periods[0] && <> | <strong>❌</strong> = Niet gereden</>}{(period === periods[0] || showSubstitutes) && <> | <strong>🚫</strong> = Kan niet rijden</>}{showSubstitutes && <> | <strong>🔄</strong> = Invaller</>}</p>
+                    </div>
+                </div>
+            );
+
+            const renderMatchCards = (matches) => (
+                <div className="space-y-4">
+                    {matches.map((match, idx) => {
+                        const data = schedule[match.date] || { drivers: [], wastas: null };
+                        return (
+                            <div key={idx} className="border-2 rounded-lg p-4 bg-green-50 border-green-200">
+                                <div className="mb-3">
+                                    <h3 className="text-lg font-bold text-gray-800">{match.date}</h3>
+                                    <p className="text-gray-600">{match.opponent}</p>
+                                    <div className="flex gap-4 mt-1 flex-wrap">
+                                        <span className={`px-3 py-1 rounded-full text-sm font-semibold ${match.location === 'uit' ? 'bg-blue-600 text-white' : 'bg-green-600 text-white'}`}>
+                                            {match.location === 'uit' ? 'UIT' : 'THUIS'}
+                                        </span>
+                                        {match.time && <span className="text-sm text-gray-600">Aanvang: {match.time} | Vertrek: {match.departure}{match.departure && ` (${match.departureLocation || 'Were Di'})`}</span>}
+                                    </div>
+                                </div>
+
+                                <div className="bg-purple-50 p-3 rounded mb-3 border border-purple-200">
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <span className="text-xl">🔄</span>
+                                        <h4 className="font-semibold text-purple-800 text-sm">Invallers:</h4>
+                                    </div>
+                                    <p className="text-sm text-purple-700">{match.substitutes.join(', ') || 'Geen'}</p>
+                                </div>
+
+                                {constraintsState.cannotDrive[match.date]?.length > 0 && (
+                                    <div className="bg-red-50 p-3 rounded mb-3 border border-red-200">
+                                        <div className="flex items-center gap-2 mb-1">
+                                            <span className="text-xl">🚫</span>
+                                            <h4 className="font-semibold text-red-800 text-sm">Kunnen niet rijden:</h4>
+                                        </div>
+                                        <p className="text-sm text-red-700">{constraintsState.cannotDrive[match.date].join(', ')}</p>
+                                    </div>
+                                )}
+
+                                {constraintsState.preferences[match.date]?.length > 0 && (
+                                    <div className="bg-blue-50 p-3 rounded mb-3 border border-blue-200">
+                                        <div className="flex items-center gap-2 mb-1">
+                                            <CheckCircle className="text-blue-600" size={18} />
+                                            <h4 className="font-semibold text-blue-800 text-sm">Voorkeur:</h4>
+                                        </div>
+                                        <p className="text-sm text-blue-700">{constraintsState.preferences[match.date].join(', ')}</p>
+                                    </div>
+                                )}
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    {match.location === 'uit' && (
+                                        <div className="bg-white p-3 rounded border">
+                                            <div className="flex items-center gap-2 mb-2">
+                                                <span className="text-xl">🚗</span>
+                                                <h4 className="font-semibold text-gray-700">Rijders ({data.drivers.length}/5):</h4>
+                                            </div>
+                                            <ul className="space-y-1">
+                                                {data.drivers.map((driver, i) => (
+                                                    <li key={i} className="text-gray-700 flex items-center gap-2">
+                                                        <CheckCircle size={16} className="text-green-600" />
+                                                        <span>{driver}</span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    )}
+
+                                    <div className="bg-white p-3 rounded border">
+                                        <div className="flex items-center gap-2 mb-2">
+                                            <span className="text-xl">🧺</span>
+                                            <h4 className="font-semibold text-gray-700">Wastas:</h4>
+                                        </div>
+                                        {data.wastas && (
+                                            <p className="text-gray-700 flex items-center gap-2">
+                                                <CheckCircle size={16} className="text-green-600" />
+                                                <span>{data.wastas}</span>
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            );
+
             if (loading) {
                 return <div className="max-w-7xl mx-auto p-6 text-center text-gray-600">Laden...</div>;
             }
@@ -250,7 +426,8 @@
             return (
                 <div className="max-w-7xl mx-auto p-6 bg-gray-50">
                     <div className="bg-white rounded-lg shadow-lg p-6">
-                        <div className="flex items-center justify-between mb-6">
+                        {/* Header */}
+                        <div className="flex items-center justify-between mb-4">
                             <div className="flex items-center gap-3">
                                 <Calendar className="text-blue-600" size={32} />
                                 <h1 className="text-3xl font-bold text-gray-800">Were Di JO17-1 Rijschema</h1>
@@ -263,194 +440,129 @@
                             </div>
                         </div>
 
-                        {/* Matches Cards */}
-                        <div className="space-y-4 mb-8">
-                            {period2026MatchesState.map((match, idx) => {
-                                const data = schedule[match.date] || { drivers: [], wastas: null };
-                                return (
-                                    <div key={idx} className="border-2 rounded-lg p-4 bg-green-50 border-green-200">
-                                        <div className="mb-3">
-                                            <h3 className="text-lg font-bold text-gray-800">{match.date}</h3>
-                                            <p className="text-gray-600">{match.opponent}</p>
-                                            <div className="flex gap-4 mt-1 flex-wrap">
-                                                <span className={`px-3 py-1 rounded-full text-sm font-semibold ${match.location === 'uit' ? 'bg-blue-600 text-white' : 'bg-green-600 text-white'}`}>
-                                                    {match.location === 'uit' ? 'UIT' : 'THUIS'}
-                                                </span>
-                                                {match.time && <span className="text-sm text-gray-600">Aanvang: {match.time} | Vertrek: {match.departure}</span>}
-                                            </div>
-                                        </div>
-
-                                        <div className="bg-purple-50 p-3 rounded mb-3 border border-purple-200">
-                                            <div className="flex items-center gap-2 mb-1">
-                                                <span className="text-xl">🔄</span>
-                                                <h4 className="font-semibold text-purple-800 text-sm">Invallers:</h4>
-                                            </div>
-                                            <p className="text-sm text-purple-700">{match.substitutes.join(', ') || 'Geen'}</p>
-                                        </div>
-
-                                        {constraintsState.cannotDrive[match.date]?.length > 0 && (
-                                            <div className="bg-red-50 p-3 rounded mb-3 border border-red-200">
-                                                <div className="flex items-center gap-2 mb-1">
-                                                    <span className="text-xl">🚫</span>
-                                                    <h4 className="font-semibold text-red-800 text-sm">Kunnen niet rijden:</h4>
-                                                </div>
-                                                <p className="text-sm text-red-700">{constraintsState.cannotDrive[match.date].join(', ')}</p>
-                                            </div>
-                                        )}
-
-                                        {constraintsState.preferences[match.date]?.length > 0 && (
-                                            <div className="bg-blue-50 p-3 rounded mb-3 border border-blue-200">
-                                                <div className="flex items-center gap-2 mb-1">
-                                                    <CheckCircle className="text-blue-600" size={18} />
-                                                    <h4 className="font-semibold text-blue-800 text-sm">Voorkeur:</h4>
-                                                </div>
-                                                <p className="text-sm text-blue-700">{constraintsState.preferences[match.date].join(', ')}</p>
-                                            </div>
-                                        )}
-
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                            {match.location === 'uit' && (
-                                                <div className="bg-white p-3 rounded border">
-                                                    <div className="flex items-center gap-2 mb-2">
-                                                        <span className="text-xl">🚗</span>
-                                                        <h4 className="font-semibold text-gray-700">Rijders ({data.drivers.length}/5):</h4>
-                                                    </div>
-                                                    <ul className="space-y-1">
-                                                        {data.drivers.map((driver, i) => (
-                                                            <li key={i} className="text-gray-700 flex items-center gap-2">
-                                                                <CheckCircle size={16} className="text-green-600" />
-                                                                <span>{driver}</span>
-                                                            </li>
-                                                        ))}
-                                                    </ul>
-                                                </div>
-                                            )}
-
-                                            <div className="bg-white p-3 rounded border">
-                                                <div className="flex items-center gap-2 mb-2">
-                                                    <span className="text-xl">🧺</span>
-                                                    <h4 className="font-semibold text-gray-700">Wastas:</h4>
-                                                </div>
-                                                {data.wastas && (
-                                                    <p className="text-gray-700 flex items-center gap-2">
-                                                        <CheckCircle size={16} className="text-green-600" />
-                                                        <span>{data.wastas}</span>
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                );
-                            })}
+                        {/* Tab Navigation */}
+                        <div className="flex border-b border-gray-200 mb-6">
+                            <button
+                                onClick={() => setActiveTab('schema')}
+                                className={`px-6 py-3 font-semibold text-sm border-b-2 transition-colors ${activeTab === 'schema' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+                            >
+                                Schema
+                            </button>
+                            <button
+                                onClick={() => setActiveTab('stats')}
+                                className={`px-6 py-3 font-semibold text-sm border-b-2 transition-colors ${activeTab === 'stats' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+                            >
+                                Statistieken
+                            </button>
                         </div>
 
-                        {/* Table View */}
-                        <div className="mb-8 bg-white rounded-lg shadow-lg overflow-hidden">
-                            <div className="bg-indigo-600 text-white p-4">
-                                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                                    <h2 className="text-xl font-bold">Tabeloverzicht 2026-1</h2>
-                                    <button onClick={() => setShowSubstitutes(!showSubstitutes)} className="flex items-center gap-2 bg-indigo-700 hover:bg-indigo-800 px-3 py-2 rounded-lg transition-colors text-sm">
+                        {/* Schema Tab */}
+                        {activeTab === 'schema' && (
+                            <div className="space-y-4">
+                                {/* Show/hide details toggle */}
+                                <div className="flex justify-end mb-2">
+                                    <button onClick={() => setShowSubstitutes(!showSubstitutes)} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg transition-colors text-sm">
                                         {showSubstitutes ? <><EyeOff size={16} /><span>Verberg details</span></> : <><Eye size={16} /><span>Toon details</span></>}
                                     </button>
                                 </div>
-                            </div>
-                            <div className="overflow-x-auto">
-                                <table className="w-full border-collapse text-sm">
-                                    <thead>
-                                        <tr className="bg-gray-100">
-                                            <th className="border border-gray-300 p-2 text-left font-bold">Datum/Tijd<br/>Locatie</th>
-                                            <th className="border border-gray-300 p-2 bg-red-100 font-bold">Vertrek</th>
-                                            {parents.map(p => <th key={p} className="border border-gray-300 p-2 font-bold">{p}</th>)}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {period2026MatchesState.map((match, idx) => {
-                                            const data = schedule[match.date] || { drivers: [], wastas: null };
-                                            const isPlanned = match.status === 'planned';
-                                            return (
-                                                <tr key={idx} className={isPlanned ? 'bg-blue-50' : (idx % 2 === 0 ? 'bg-white' : 'bg-gray-50')}>
-                                                    <td className="border border-gray-300 p-2">
-                                                        <div className="font-semibold">{match.date.split('-').slice(0,2).join('-')} {match.time}</div>
-                                                        <div>{match.location === 'thuis' ? 'Thuis' : match.opponent}</div>
-                                                    </td>
-                                                    <td className="border border-gray-300 p-2 text-center bg-red-50 font-bold text-red-700">{match.departure}</td>
-                                                    {parents.map(parent => {
-                                                        const isDriving = data.drivers.includes(parent);
-                                                        const isWastas = data.wastas === parent;
-                                                        const cannotDrive = constraintsState.cannotDrive[match.date]?.includes(parent);
-                                                        const isSubstitute = match.substitutes.includes(parent);
 
-                                                        return (
-                                                            <td key={parent} className="border border-gray-300 p-2 text-center">
-                                                                {isDriving && <span className="text-xl">🚗</span>}
-                                                                {isWastas && <span className="text-xl">🧺</span>}
-                                                                {showSubstitutes && cannotDrive && <span className="text-xl">🚫</span>}
-                                                                {showSubstitutes && isSubstitute && !isDriving && !isWastas && <span className="text-xl">🔄</span>}
+                                {periods.map(period => {
+                                    const isExpanded = expandedPeriod === period;
+                                    const periodMatches = matchesByPeriod[period] || [];
+                                    return (
+                                        <div key={period} className="bg-white rounded-lg shadow overflow-hidden">
+                                            {/* Period Header */}
+                                            <button
+                                                onClick={() => togglePeriod(period)}
+                                                className="w-full flex items-center justify-between bg-indigo-600 hover:bg-indigo-700 text-white p-4 transition-colors"
+                                            >
+                                                <h2 className="text-xl font-bold">Periode {period}</h2>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-sm opacity-80">{periodMatches.length} wedstrijden</span>
+                                                    {isExpanded ? <ChevronDown size={24} /> : <ChevronRight size={24} />}
+                                                </div>
+                                            </button>
+
+                                            {/* Period Content */}
+                                            {isExpanded && (
+                                                <div className="p-4 space-y-6">
+                                                    {/* Table Overview */}
+                                                    {renderPeriodTable(periodMatches, period)}
+
+                                                    {/* Match Detail Cards */}
+                                                    <div>
+                                                        <button
+                                                            onClick={() => setShowDetails(prev => ({ ...prev, [period]: !prev[period] }))}
+                                                            className="flex items-center gap-2 text-lg font-bold text-gray-700 mb-3 hover:text-indigo-600 transition-colors"
+                                                        >
+                                                            {showDetails[period] ? <ChevronDown size={20} /> : <ChevronRight size={20} />}
+                                                            Wedstrijddetails
+                                                        </button>
+                                                        {showDetails[period] && renderMatchCards(periodMatches)}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        {/* Statistics Tab */}
+                        {activeTab === 'stats' && (
+                            <div className="bg-gray-50 p-4 rounded-lg">
+                                <h3 className="text-xl font-bold mb-4 text-gray-800">Statistieken per Periode</h3>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full border-collapse bg-white rounded-lg overflow-hidden">
+                                        <thead>
+                                            <tr className="bg-indigo-600 text-white">
+                                                <th className="p-3 text-left font-semibold">Naam</th>
+                                                {periods.map(period => (
+                                                    <th key={period} className="p-3 text-center font-semibold border-l border-indigo-500">{period}</th>
+                                                ))}
+                                                <th className="p-3 text-center font-semibold border-l border-indigo-500 bg-indigo-700">Totaal</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {parents.map((parent, idx) => {
+                                                const periodData = periods.map(period =>
+                                                    stats.periodStats?.[parent]?.[period] || { driving: 0, wastas: 0, substitute: 0, absent: 0, didNotDrive: 0 }
+                                                );
+                                                const totals = periodData.reduce((acc, p) => ({
+                                                    driving: acc.driving + p.driving,
+                                                    wastas: acc.wastas + p.wastas,
+                                                    substitute: acc.substitute + p.substitute,
+                                                    absent: acc.absent + p.absent,
+                                                    didNotDrive: acc.didNotDrive + p.didNotDrive
+                                                }), { driving: 0, wastas: 0, substitute: 0, absent: 0, didNotDrive: 0 });
+
+                                                return (
+                                                    <tr key={parent} className={idx % 2 === 0 ? 'bg-gray-50' : 'bg-white'}>
+                                                        <td className="p-3 font-semibold text-gray-800">{parent}</td>
+                                                        {periodData.map((p, i) => (
+                                                            <td key={i} className="p-3 text-center border-l border-gray-200 text-xs">
+                                                                🚗{p.driving} | 🧺{p.wastas} | 🔄{p.substitute} | 🚫{p.absent} | ❌{p.didNotDrive}
                                                             </td>
-                                                        );
-                                                    })}
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
+                                                        ))}
+                                                        <td className="p-3 text-center border-l border-gray-300 bg-indigo-50 text-xs font-semibold">
+                                                            🚗{totals.driving} | 🧺{totals.wastas} | 🔄{totals.substitute} | 🚫{totals.absent} | ❌{totals.didNotDrive}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div className="mt-3 text-sm text-gray-600">
+                                    <p>🚗 = Rijden | 🧺 = Wastas | 🔄 = Invalbeurten | 🚫 = Kan niet rijden | ❌ = Niet gereden</p>
+                                </div>
                             </div>
-                            <div className="p-3 bg-gray-50 text-sm text-gray-600">
-                                <p><strong>🚗</strong> = Rijden | <strong>🧺</strong> = Wastas{showSubstitutes && <> | <strong>🚫</strong> = Kan niet rijden | <strong>🔄</strong> = Invaller</>}</p>
-                            </div>
-                        </div>
-
-                        {/* Statistics */}
-                        <div className="mt-8 bg-gray-50 p-4 rounded-lg">
-                            <h3 className="text-xl font-bold mb-4 text-gray-800">Statistieken per Periode</h3>
-                            <div className="overflow-x-auto">
-                                <table className="w-full border-collapse bg-white rounded-lg overflow-hidden">
-                                    <thead>
-                                        <tr className="bg-indigo-600 text-white">
-                                            <th className="p-3 text-left font-semibold">Naam</th>
-                                            <th className="p-3 text-center font-semibold border-l border-indigo-500">2025-1</th>
-                                            <th className="p-3 text-center font-semibold border-l border-indigo-500">2025-2</th>
-                                            <th className="p-3 text-center font-semibold border-l border-indigo-500">2026-1</th>
-                                            <th className="p-3 text-center font-semibold border-l border-indigo-500 bg-indigo-700">Totaal</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {parents.map((parent, idx) => {
-                                            const p1 = stats.periodStats?.[parent]?.['2025-1'] || { driving: 0, wastas: 0, substitute: 0, absent: 0 };
-                                            const p2 = stats.periodStats?.[parent]?.['2025-2'] || { driving: 0, wastas: 0, substitute: 0, absent: 0 };
-                                            const p3 = stats.periodStats?.[parent]?.['2026-1'] || { driving: 0, wastas: 0, substitute: 0, absent: 0 };
-
-                                            return (
-                                                <tr key={parent} className={idx % 2 === 0 ? 'bg-gray-50' : 'bg-white'}>
-                                                    <td className="p-3 font-semibold text-gray-800">{parent}</td>
-                                                    <td className="p-3 text-center border-l border-gray-200 text-xs">
-                                                        🚗{p1.driving} | 🧺{p1.wastas} | 🔄{p1.substitute} | 🚫{p1.absent}
-                                                    </td>
-                                                    <td className="p-3 text-center border-l border-gray-200 text-xs">
-                                                        🚗{p2.driving} | 🧺{p2.wastas} | 🔄{p2.substitute} | 🚫{p2.absent}
-                                                    </td>
-                                                    <td className="p-3 text-center border-l border-gray-200 text-xs">
-                                                        🚗{p3.driving} | 🧺{p3.wastas} | 🔄{p3.substitute} | 🚫{p3.absent}
-                                                    </td>
-                                                    <td className="p-3 text-center border-l border-gray-300 bg-indigo-50 text-xs font-semibold">
-                                                        🚗{p1.driving + p2.driving + p3.driving} | 🧺{p1.wastas + p2.wastas + p3.wastas} | 🔄{p1.substitute + p2.substitute + p3.substitute} | 🚫{p1.absent + p2.absent + p3.absent}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div className="mt-3 text-sm text-gray-600">
-                                <p>🚗 = Rijden | 🧺 = Wastas | 🔄 = Invalbeurten | 🚫 = Kan niet rijden</p>
-                            </div>
-                        </div>
+                        )}
                     </div>
                 </div>
             );
         };
 
-        // Render the app
         const root = ReactDOM.createRoot(document.getElementById('root'));
         root.render(<FootballScheduler />);
     </script>

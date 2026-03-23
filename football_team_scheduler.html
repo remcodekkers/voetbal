@@ -207,6 +207,9 @@
                 });
 
                 // Process new matches (auto-schedule)
+                const newPeriodDrivingCount = {};
+                parents.forEach(p => { newPeriodDrivingCount[p] = 0; });
+
                 newMatches.forEach((match) => {
                     const matchPeriod = match.period;
 
@@ -240,6 +243,7 @@
                         const blocked = [...(constraints.cannotDrive[match.date] || []), ...parseList(match.substitutes), ...lastAwayDrivers];
                         const available = parents.filter(p => !blocked.includes(p)).sort((a, b) => {
                             if (drivingCount[a] !== drivingCount[b]) return drivingCount[a] - drivingCount[b];
+                            if (newPeriodDrivingCount[a] !== newPeriodDrivingCount[b]) return newPeriodDrivingCount[a] - newPeriodDrivingCount[b];
                             if (constraints.preferences[match.date]?.includes(a)) return -1;
                             if (constraints.preferences[match.date]?.includes(b)) return 1;
                             return 0;
@@ -256,6 +260,7 @@
                         newSchedule[match.date].drivers = drivers;
                         drivers.forEach(d => {
                             drivingCount[d]++;
+                            newPeriodDrivingCount[d]++;
                             if (periodStats[d]?.[matchPeriod]) {
                                 periodStats[d][matchPeriod].driving++;
                             }
@@ -303,7 +308,7 @@
                                         </td>
                                         <td className="border border-gray-300 p-2 text-center bg-red-50 font-bold text-red-700">
                                             {match.departure}
-                                            {match.departure && <div className="text-xs font-normal text-gray-500">({match.departureLocation || 'Were Di'})</div>}
+                                            {match.departure && <div className="text-xs font-normal text-gray-500">{match.departureLocation || 'Were-Di'}</div>}
                                         </td>
                                         {parents.map(parent => {
                                             const isDriving = data.drivers.includes(parent);
@@ -346,7 +351,7 @@
                                         <span className={`px-3 py-1 rounded-full text-sm font-semibold ${match.location === 'uit' ? 'bg-blue-600 text-white' : 'bg-green-600 text-white'}`}>
                                             {match.location === 'uit' ? 'UIT' : 'THUIS'}
                                         </span>
-                                        {match.time && <span className="text-sm text-gray-600">Aanvang: {match.time} | Vertrek: {match.departure}{match.departure && ` (${match.departureLocation || 'Were Di'})`}</span>}
+                                        {match.time && <span className="text-sm text-gray-600">Aanvang: {match.time} | Vertrek: {match.departure}{match.departure && ` ${match.departureLocation || 'Were-Di'}`}</span>}
                                     </div>
                                 </div>
 
